@@ -3,7 +3,7 @@
 Kit de direção de arte para mods de Minecraft: regras, validador, hooks e agentes que
 barram textura ou modelo fora do padrão. Só usa a biblioteca padrão do Python (3.11+).
 
-Estado: **F1 (núcleo 2D)**. Faltam regras P/R/C, prancha, aprovação, hooks, regras 3D e agentes.
+Estado: **F2 (regras 2D e ciclo de entrega)**. Faltam o instalador, os hooks, as regras 3D e os agentes.
 
 Este repositório não pode citar nenhum mod específico. O que é de um mod (paletas, fichas,
 direção de arte, configuração) fica na pasta `arte/` do próprio mod.
@@ -20,10 +20,66 @@ Cor fora da paleta e pixel fora da grade não existem por construção. `.` é t
 python3 arte.py compilar arte/fichas/item/exemplo.toml     # ficha -> PNG(s) em build/arte/compilado
 python3 arte.py decompor x.png --id item/x --perfil item --saida DIR   # PNG -> ficha + paleta
 python3 arte.py calibrar [--jar JAR] [--saida arte/vanilla.json]       # mede o vanilla (só estatísticas)
+python3 arte.py compilar FICHA --rascunho      # resource pack em run/resourcepacks/arte-rascunho (F3+T no jogo)
+python3 arte.py verificar --tudo               # todas as regras; sai 1 se alguma bloquear
+python3 arte.py verificar item/exemplo         # só a ficha, a paleta dela e os PNGs que ela gera
+python3 arte.py verificar x.png --perfil item [--familia ferro]        # PNG solto, sem ficha
+python3 arte.py prancha item/exemplo [--cega]  # folha de contato em build/arte/pranchas
+python3 arte.py aprovar direcao config ferro item/exemplo              # só com o sim do usuário
+python3 arte.py promover item/exemplo          # único caminho até textures/
 ```
 
 `compilar` gera, conforme a ficha: um PNG; uma tira vertical + `.png.mcmeta` (`[animacao]`);
 um PNG por variante (`<id>_<variante>`); 16 PNGs `<id>_dir00..15` (`[direcoes]`).
+
+### Ciclo de entrega
+
+1. **Ficha** em `arte/fichas/<id>.toml`; o caminho tem de bater com o `id`.
+2. **`verificar`** até não sobrar bloqueio. Cada linha é `ID | local | medido | esperado | como corrigir`.
+3. **`prancha`**: a peça a 8× sobre três fundos, silhueta, escalas da GUI, mosaico (bloco), demais saídas e
+   âncoras vanilla. Com `--cega`, a peça entre 3 âncoras em posição sorteada; a resposta fica em
+   `build/arte/gabaritos/` e não deve ser mostrada a quem inspeciona.
+4. **`aprovar`** grava na trava `arte/aprovados.lock`. O usuário aprova a direção, o `arte.toml`, cada paleta e
+   **uma peça de referência por família**. Mudou o arquivo, ou os pixels da referência, a aprovação cai.
+5. **`promover`** recusa qualquer bloqueio; depois grava os PNGs (e `.mcmeta`) e a linha do inventário.
+
+Para trocar um PNG `[[legado]]`, apague a entrada do `arte.toml` e aprove o arquivo de novo antes de promover.
+
+### Regras
+
+O catálogo está em `artekit/regras2d.py` (`CATALOGO`): **P** pixels, **R** paletas, **C** contrato do
+repositório. `ERRO` é arquivo que nem dá para avaliar, e sempre bloqueia.
+
+- Os limites de P06 a P11 vêm das amostras de `vanilla.json`, pela `categoria_vanilla` do perfil (p95 ou p5).
+- `[severidade]` no `arte.toml` troca `A` (avisa) e `B` (bloqueia). O kit recusa `B` em regra estatística que
+  reprove mais de 1% da categoria vanilla, e recusa rebaixar regra C.
+- `[[excecao]]` na ficha só perdoa aviso. Exceção para regra que bloqueia é `ERRO`.
+- P12 ignora bloco cheio e variantes da mesma ficha. P13 compara com as **outras** peças da família, a partir de 5.
+- R03 não compara paletas que declaram o mesmo `bioma`.
+- Paleta nunca aprovada só avisa enquanto nenhum PNG publicado a usa.
+
+### `arte.toml`
+
+```toml
+[mod]
+id = "meumod"
+[caminhos]                       # todos opcionais; ver CAMINHOS_PADRAO em artekit/config.py
+java = "src/main/java/com/exemplo/meumod"   # base do campo [desenho].java das fichas
+[gui]
+escalas = [1, 2, 3, 4]           # tamanhos mostrados na prancha
+[perfis.item]
+tamanho = [16, 16]               # de um quadro; sem o campo, qualquer tamanho
+alfa_parcial = false
+categoria_vanilla = "item"       # item, block, entity, gui_hud ou mob_effect
+# max_cores = 25                 # troca o p99 do vanilla na P06
+[[legado]]
+arquivo = "gui/velho.png"
+sha256 = "..."
+motivo = "placeholder"
+```
+
+O inventário é uma tabela Markdown que começa com `| Arquivo` e tem linhas `` | `gui/x.png` | 16×16 | ... | ``.
+Uma linha `` `gui/x_dir00..15.png` `` vale pelas 16 direções.
 
 ### 16 direções
 
@@ -37,12 +93,13 @@ assimétrica, desenhe os 16. Rotação livre de pixel art é proibida.
 Cores = RGB distintos entre os pixels com alfa > 0. Órfão = pixel opaco cuja cor difere da de
 todos os 8 vizinhos; `orfaos` é a fração de opacos. Contraste = máx − mín da luminância
 (Rec. 709). Luz = luminância da metade superior esquerda − inferior direita. Percentis são
-*nearest-rank*. Essas definições reproduzem a tabela de calibração do plano.
+*nearest-rank*. Travesseiro, banding, emenda e IoU estão definidos no topo do módulo. Essas definições reproduzem a tabela de calibração do plano.
 
 ## Testes
 
 ```bash
 python3 -m unittest                                   # sintéticos; os do vanilla são pulados
-ARTE_MOD_DIR=/caminho/do/mod python3 -m unittest      # inclui tabela vanilla e ida e volta de 605 itens
+ARTE_MOD_DIR=/caminho/do/mod python3 -m unittest      # inclui tabela vanilla, ida e volta de 605 itens
+                                                      # e a prova de que nenhuma regra barra o vanilla
 # ou ARTE_VANILLA_JAR=/caminho/do/client-extra.jar
 ```

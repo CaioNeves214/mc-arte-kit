@@ -58,6 +58,7 @@ class Paleta:
     rampas: dict  # nome -> lista de (r, g, b), do escuro ao claro
     alfa: dict    # nome -> alfa 1..254 (só rampas translúcidas)
     arquivo: str = ""
+    bioma: str = ""  # famílias do mesmo bioma podem ser parecidas (R03)
 
     def cor(self, ref):
         """'metal.3' -> (r, g, b, a). O tom é contado de 1, do mais escuro."""
@@ -111,7 +112,8 @@ def carregar_paleta(caminho):
             raise ConfigErro(arq, f"alfa.{nome}", "alfa translúcido vai de 1 a 254")
         alfa[nome] = a
     resumo = _tipo(arq, "resumo", d.get("resumo", ""), str, "texto")
-    return Paleta(caminho.stem, resumo, rampas, alfa, arq)
+    bioma = _tipo(arq, "bioma", d.get("bioma", ""), str, "texto")
+    return Paleta(caminho.stem, resumo, rampas, alfa, arq, bioma)
 
 
 # ---------------------------------------------------------------- ficha
@@ -250,8 +252,10 @@ def carregar_ficha(caminho):
 
     excecoes = _tipo(arq, "excecao", d.get("excecao", []), list, "lista [[excecao]]")
     for i, e in enumerate(excecoes, 1):
+        _tipo(arq, f"excecao[{i}]", e, dict, "tabela [[excecao]]")
         _obrigatorio(arq, e, "regra", str, "texto")
-        _obrigatorio(arq, e, "motivo", str, "texto")
+        if not _obrigatorio(arq, e, "motivo", str, "texto").strip():
+            raise ConfigErro(arq, f"excecao[{i}].motivo", "diga o motivo")
 
     return Ficha(fid, perfil, familia, uso, luz, ancoras, simbolos, quadros, desenho,
                  animacao, variantes, direcoes, excecoes, arq)
@@ -276,6 +280,10 @@ class Config:
     perfis: dict
     bruto: dict
     arquivo: str = ""
+    origem: Path = None                               # o próprio arte.toml
+    legado: dict = field(default_factory=dict)        # 'gui/x.png' -> sha256
+    severidade: dict = field(default_factory=dict)    # regra -> 'A' ou 'B' (conferido em regras2d)
+    gui_escalas: list = field(default_factory=lambda: [1, 2, 3, 4])
 
     def caminho(self, chave):
         return self.raiz / self.caminhos[chave]
@@ -287,6 +295,12 @@ CAMINHOS_PADRAO = {
     "texturas": None,  # derivado do modid
     "vanilla": "arte/vanilla.json",
     "saida": "build/arte",
+    "direcao": "arte/DIRECAO.md",
+    "lock": "arte/aprovados.lock",
+    "inventario": "docs/texturas/README.md",
+    "java": "src/main/java",  # base do campo [desenho].java das fichas
+    "rascunho": "run/resourcepacks/arte-rascunho",
+    "jar_vanilla": "build/moddev/artifacts/*client-extra*.jar",
 }
 
 
@@ -305,6 +319,7 @@ def carregar_config(caminho):
         caminhos[k] = _tipo(arq, f"caminhos.{k}", v, str, "texto")
     perfis = {}
     for nome, p in _tipo(arq, "perfis", d.get("perfis", {}), dict, "tabela [perfis.*]").items():
+        _tipo(arq, f"perfis.{nome}", p, dict, "tabela")
         tam = p.get("tamanho")
         if tam is not None:
             if (not isinstance(tam, list) or len(tam) != 2
@@ -316,5 +331,21 @@ def carregar_config(caminho):
             raise ConfigErro(arq, f"perfis.{nome}.max_cores", "inteiro >= 1")
         perfis[nome] = Perfil(nome, tam, bool(p.get("alfa_parcial", False)), mc,
                               p.get("categoria_vanilla", nome))
+    legado = {}
+    for i, e in enumerate(_tipo(arq, "legado", d.get("legado", []), list, "lista [[legado]]"), 1):
+        _tipo(arq, f"legado[{i}]", e, dict, "tabela [[legado]]")
+        nome = _obrigatorio(arq, e, "arquivo", str, "texto")
+        sha = _obrigatorio(arq, e, "sha256", str, "texto").lower()
+        _obrigatorio(arq, e, "motivo", str, "texto")
+        if not re.fullmatch(r"[0-9a-f]{64}", sha):
+            raise ConfigErro(arq, f"legado[{i}].sha256", "esperado SHA-256 em hexadecimal (64 dígitos)")
+        if nome in legado:
+            raise ConfigErro(arq, f"legado[{i}].arquivo", f"'{nome}' repetido")
+        legado[nome] = sha
+    severidade = _tipo(arq, "severidade", d.get("severidade", {}), dict, "tabela [severidade]")
+    gui = _tipo(arq, "gui", d.get("gui", {}), dict, "tabela [gui]")
+    escalas = _tipo(arq, "gui.escalas", gui.get("escalas", [1, 2, 3, 4]), list, "lista de inteiros")
+    if not escalas or not all(isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= 8 for n in escalas):
+        raise ConfigErro(arq, "gui.escalas", "esperado inteiros de 1 a 8")
     raiz = caminho.parent.parent
-    return Config(raiz, modid, caminhos, perfis, d, arq)
+    return Config(raiz, modid, caminhos, perfis, d, arq, caminho, legado, severidade, escalas)

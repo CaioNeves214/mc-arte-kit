@@ -18,7 +18,7 @@ CATEGORIAS = {
     "gui_hud": "gui/sprites/hud/",
     "mob_effect": "mob_effect/",
 }
-METRICAS = ("cores", "orfaos", "contraste", "ocupacao", "luz")
+METRICAS = ("cores", "orfaos", "contraste", "ocupacao", "luz", "travesseiro", "banding", "emenda")
 
 
 def medir_categoria(zf, prefixo):
@@ -57,13 +57,8 @@ def resumir(ms):
                      "p95": round(p([m["ocupacao"] for m in ms], .95), 4)},
         "luz": {"mediana": round(p(luz, .5), 2), "p5": round(p(luz, .05), 2)},
         # amostras ordenadas: permitem calcular taxa de reprovação de uma regra sem o jar
-        "amostras": {
-            "cores": sorted(cores),
-            "orfaos": sorted(round(m["orfaos"], 4) for m in ms),
-            "contraste": sorted(round(m["contraste"], 1) for m in ms),
-            "ocupacao": sorted(round(m["ocupacao"], 4) for m in ms),
-            "luz": sorted(round(v, 2) for v in luz),
-        },
+        "amostras": {k: sorted(v for m in ms if (v := medidas.arredondar(m)[k]) is not None)
+                     for k in METRICAS},
     }
 
 
