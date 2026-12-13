@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from artekit import calibrar as cal  # noqa: E402
 from artekit import decompor as dec  # noqa: E402
 from artekit import entrega as ent  # noqa: E402
+from artekit import instalar as ins  # noqa: E402
 from artekit import prancha as pra  # noqa: E402
 from artekit.config import ConfigErro, carregar_config, carregar_ficha, carregar_paleta  # noqa: E402
 from artekit.grade import compilar_ficha  # noqa: E402
@@ -130,6 +131,12 @@ def cmd_calibrar(args):
     return 0
 
 
+def cmd_instalar(args):
+    for linha in ins.instalar(args.raiz, args.modid, args.legado, args.jar):
+        print(linha)
+    return 0
+
+
 def montar_parser():
     p = argparse.ArgumentParser(prog="arte.py", description="Kit de direção de arte")
     p.add_argument("--config", default="arte/arte.toml", help="arte.toml (padrão: arte/arte.toml)")
@@ -173,6 +180,13 @@ def montar_parser():
     d.add_argument("--familia")
     d.add_argument("--forcar", action="store_true")
     d.set_defaults(func=cmd_decompor)
+
+    i = sub.add_parser("instalar", help="cria arte/ no mod (arte.toml, DIRECAO.md, vanilla.json); nunca sobrescreve")
+    i.add_argument("--modid", required=True)
+    i.add_argument("--raiz", default=".", help="raiz do mod (padrão: pasta atual)")
+    i.add_argument("--legado", metavar="MOTIVO", help="registra os PNGs que já existem como [[legado]] com este motivo")
+    i.add_argument("--jar", help="jar de recursos vanilla para calibrar (padrão: caminhos.jar_vanilla)")
+    i.set_defaults(func=cmd_instalar)
 
     k = sub.add_parser("calibrar", help="mede o vanilla e escreve vanilla.json")
     k.add_argument("--jar", help=f"jar de recursos (padrão: {PADRAO_JAR})")

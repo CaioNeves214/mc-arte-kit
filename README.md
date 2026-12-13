@@ -3,7 +3,7 @@
 Kit de direção de arte para mods de Minecraft: regras, validador, hooks e agentes que
 barram textura ou modelo fora do padrão. Só usa a biblioteca padrão do Python (3.11+).
 
-Estado: **F2 (regras 2D e ciclo de entrega)**. Faltam o instalador, os hooks, as regras 3D e os agentes.
+Estado: **F3 (instalador)**. Faltam os hooks, as regras 3D e os agentes.
 
 Este repositório não pode citar nenhum mod específico. O que é de um mod (paletas, fichas,
 direção de arte, configuração) fica na pasta `arte/` do próprio mod.
@@ -17,6 +17,7 @@ Cor fora da paleta e pixel fora da grade não existem por construção. `.` é t
 ## Comandos
 
 ```bash
+python3 tools/arte-kit/arte.py instalar --modid ID [--legado MOTIVO]   # cria arte/ no mod; nunca sobrescreve
 python3 arte.py compilar arte/fichas/item/exemplo.toml     # ficha -> PNG(s) em build/arte/compilado
 python3 arte.py decompor x.png --id item/x --perfil item --saida DIR   # PNG -> ficha + paleta
 python3 arte.py calibrar [--jar JAR] [--saida arte/vanilla.json]       # mede o vanilla (só estatísticas)
